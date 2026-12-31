@@ -252,6 +252,7 @@ function ProductsPage() {
                 id="add-product-cost"
                 type="number"
                 min={0}
+                step="any"
                 inputMode="decimal"
                 value={form.costPerBaseUnit}
                 onChange={updateField("costPerBaseUnit")}
