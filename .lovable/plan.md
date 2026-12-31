@@ -1,73 +1,33 @@
-# PharmaPilot AI — Phase 1: Frontend Architecture & Design System (APPROVED)
+# Accept decimal product costs
 
-Frontend-only phase. No database, no auth backend, no APIs, no payments, no AI integration. Screens render typed mock fixtures; core workflows are interactive via local React state.
+## Confirmed cause
 
-## 1. Frontend architecture
+In `src/routes/products.tsx`, the shared Add/Edit product cost input has `type="number"`, `min={0}`, and `inputMode="decimal"`, but no `step`. Native number inputs default to a step of 1, explaining the reported nearest-valid-values message for 177.50. `inputMode` affects the keyboard, not numeric validation. The shared `Input` forwards native attributes unchanged.
 
-TanStack Start (React 19 + TypeScript), file-based routing. No RSC experiments, no server functions in Phase 1.
+The submit handler already uses `Number(form.costPerBaseUnit)` without rounding. Both create and update validation accept `z.number().min(0).optional()`. The product data functions forward the supplied cost without rounding. No database precision has been inspected or will be changed.
 
-```text
-src/
-  routes/                  # one file per screen
-  components/
-    layout/                # AppShell, OwnerBottomNav, OpsSidebar, ModeSwitcher, SyncStatusPill
-    ui/                    # shadcn primitives (Button, Card, Badge, Input...)
-    kpi/                   # KpiCard, MoneyStat, ReconciliationBadge
-    actions/               # ActionCard, ActionList
-    pos/                   # ProductResultRow, CartPanel, CartLineItem, ServiceLineItem, UnitSelector, PaymentSummary
-    ai/                    # ChatThread, ChatComposer, VerifiedFactsBlock, RecommendationsBlock
-    feedback/              # EmptyState, LoadingSkeleton, ErrorState
-  lib/
-    types.ts               # Product, PackagingUnit, Batch, CartLine, ServiceItem, ActionItem (framework-light)
-    money.ts               # ₦ formatting, unit conversion helpers (framework-light)
-    mock-data.ts           # typed fixtures
-    app-mode.tsx           # mock role/mode context
-    nav.ts                 # nav definitions per mode
-  styles.css               # design tokens (oklch), typography
+## Exact proposed change
+
+Add one attribute to the existing cost input in `src/routes/products.tsx`:
+
+```diff
+                 type="number"
+                 min={0}
++                step="any"
+                 inputMode="decimal"
 ```
 
-Decisions:
-- Design tokens in `src/styles.css`: calm deep teal-green primary, warm neutral surfaces, amber/red reserved for warning/error. Inter via `<link>` in `__root.tsx`. Semantic tokens only in components.
-- Domain types + money/unit helpers are framework-light (no React/router imports) for later backend reuse.
-- Product rules encoded in types: `PackagingUnit` (base unit + conversion), `Batch` expiry, `CartLine` discriminated union (product vs service revenue distinguishable).
-- `SyncStatusPill` placeholder in shell for future offline POS. AI advisory only: VERIFIED FACTS visually separated from RECOMMENDATIONS.
+`step="any"` permits fractional costs without imposing a new two-decimal limit. Retain `min={0}`, optional blank input, existing string state, numeric conversion, validation, and stock calculations. This same input serves Add and Edit product, so both receive the fix.
 
-## 2. Routes
+## Validation steps after approval
 
-Owner mode (mobile-first):
-- `/` Owner Home / Command Center (Sales ₦386,400, Gross Margin ₦91,600, Est. Net Profit ₦67,300, cash short ₦12,400, stock/expiry summaries, Top Actions, Daily Business Brief)
-- `/actions` Action Center (interactive Resolve / Snooze / Assign)
-- `/inventory` Owner inventory intelligence (summary, low/out of stock, expiry risk, value at risk, prioritized actions)
-- `/money` Money (product vs service revenue, reconciliation, expenses)
-- `/ask-ai` Ask PharmaPilot AI (scripted demo + suggested chips; unknown input clearly labeled mock)
+1. Run the normal typecheck/build check for the one-line change.
+2. In the running preview, open Add product as an authorised catalogue manager. Without submitting, check the cost input with `177.50`, `177.12345`, `0.01`, `0`, and `178`: native `checkValidity()` must be true, with no `stepMismatch`. Confirm the typed value is not rounded; existing numeric conversion gives `177.5` and `177.12345` respectively. Losing a trailing zero does not change the numeric value.
+3. Check `-0.01`: native validity must be false with `rangeUnderflow`. Check blank input remains valid and optional. Check malformed nonnumeric input cannot become a valid numeric cost.
+4. Open Edit product without saving and repeat the decimal validity checks on the shared field.
+5. Keep a focused regression test outside `src/routes`, following the project's test setup, for fractional acceptance and negative rejection. Block or stub any mutation calls during browser testing; never click Create or Save against live data.
+6. Review the diff: only the input attribute and focused regression coverage may change; no rounding, stock logic, dependencies, database changes, records, secrets, commits, pushes, or deployment actions.
 
-Operations mode:
-- `/pos` Sell / POS (search products+services, add to cart, unit selector, quantity, base-unit stock impact "Stock impact: -10 tablets / Remaining: 990", payment method, local success checkout)
-- `/products` Products list
-- `/receive-stock` Receive Stock (supplier/item/unit/qty/cost/batch/expiry entry, review with base-unit equivalents, confirm updates local state)
-- `/inventory-ops` Operational inventory (detailed table, batches, shelf location, stock count, adjustments, reorder)
-- `/expiry` Expiry Center
-- `/expenses` Expenses (local form + list update)
-- `/close-day` Close Day / Reconciliation (enter counted cash, live variance, short/balanced/over)
-- `/reports` Reports
-- `/users` Users & Roles (read-only placeholder)
-- `/services` Service Catalog
-- `/packaging` Product Packaging Setup
+## Scope and verification limits
 
-Every route has its own `head()` metadata.
-
-## 3. Mode & role model (user decision)
-
-Mode is a user/context concept, NOT viewport-derived.
-- Mock user/role selector in header: Owner/Admin, Pharmacist/Manager, Cashier/Assistant, Accountant.
-- Defaults: Owner → Owner mode `/`; Cashier → `/pos`; Pharmacist → Ops mode; Accountant → `/reports`.
-- Owner can explicitly switch Owner ↔ Operations mode.
-- Viewport only changes layout: bottom nav on mobile, left sidebar on desktop — both driven by current mode.
-
-## 4. Responsive strategy
-
-Mobile-first; touch targets ≥44px; labeled nav. Owner screens stack → grids on desktop. POS: two-column workspace on desktop (search/results + persistent cart), mobile cart as bottom sheet. Ops mobile bottom nav: 4 primaries + Menu overlay for the rest.
-
-## 5. Scope guards
-
-No Supabase/schema/Edge Functions/auth/payments/AI APIs/production server logic. No publish. Checkout, Receive Stock, Expenses, Close Day, Action Center update local mock state only.
+This is a proposal only. No app code or database has been modified, and no runtime validation has been performed in this inspection. Stored precision is deliberately outside this change; it must not be inferred from TypeScript's number type. Any unrelated preview error that blocks validation will be reported separately, not folded into this fix.
