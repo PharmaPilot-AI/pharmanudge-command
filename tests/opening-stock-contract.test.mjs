@@ -181,6 +181,7 @@ function server(
   const mod = load("data/opening-stock", {
     "@tanstack/react-start/server-only": {},
     "@tanstack/react-start": {
+      createServerOnlyFn: (fn) => fn,
       createServerFn: (options) => ({
         validator: (parse) => ({
           handler:

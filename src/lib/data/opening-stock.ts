@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { resolveSessionUser } from "../auth/context";
 import { requirePharmacyContext } from "../pharmacy-context";
 import { createServerSupabaseClient } from "../supabase/server";
@@ -22,7 +22,9 @@ type OpeningStockRpcClient = {
   ) => PromiseLike<{ data: unknown; error: { code: string; message: string } | null }>;
 };
 
-export async function confirmOpeningStock(input: OpeningStockSubmission): Promise<string> {
+export const confirmOpeningStock = createServerOnlyFn(async function confirmOpeningStock(
+  input: OpeningStockSubmission,
+): Promise<string> {
   // Parse again here, not only in the mutation validator: server date and scope are authoritative.
   const submission = openingStockSubmissionSchema.parse(input);
   const request = submission.request;
@@ -60,7 +62,7 @@ export async function confirmOpeningStock(input: OpeningStockSubmission): Promis
       "Opening stock confirmation did not return a valid reference. Retry the saved submission.",
     );
   return reference.data;
-}
+});
 
 export const confirmOpeningStockMutation = createServerFn({ method: "POST" })
   .validator((input: unknown) => openingStockSubmissionSchema.parse(input))
